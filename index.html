@@ -75,15 +75,15 @@ const S=[
  T("plantel","Nombre del plantel",[0,159,686,341],{def:"Actopan"}),
  T("clave","Clave DGCFT",[0,444,686,549],{def:"129"})]],
 ["Datos personales",[
+ T("curp","CURP",[0,348,618,547],{req:1,max:18,upper:1,curp:1}),
+ {id:"nacimiento",label:"Fecha de nacimiento",fecha:1,req:1,hint:"Se llena sola al escribir tu CURP. Si no te la sabes o algo no coincide, captúrala o corrígela aquí."},
+ C("sexo","Sexo",0,[["Hombre",101,615],["Mujer",125,615]],{req:1}),
+ T("pais","País de nacimiento",[0,140,593,226],{hint:"México si naciste en un estado del país; si no, escribe tu país."}),
+ T("estadonac","Estado de nacimiento",[0,261,593,372]),
+ T("munnac","Municipio de nacimiento",[0,415,593,547]),
  T("paterno","Apellido paterno",[0,98,645,219],{req:1}),
  T("materno","Apellido materno",[0,224,645,348]),
  T("nombres","Nombre(s)",[0,352,645,547],{req:1}),
- C("sexo","Sexo",0,[["Hombre",101,615],["Mujer",125,615]],{req:1}),
- {id:"nacimiento",label:"Fecha de nacimiento",type:"date",req:1},
- T("curp","CURP",[0,348,618,547],{req:1,max:18,upper:1}),
- T("pais","País de nacimiento",[0,140,593,226],{def:"México"}),
- T("estadonac","Estado de nacimiento",[0,261,593,372]),
- T("munnac","Municipio de nacimiento",[0,415,593,547]),
  C("civil","Estado civil",0,[["Soltero",181,465],["Casado",257,465],["Viudo",339,465],["Unión libre",438,465],["Divorciado",535,465]])]],
 ["Curso",[
  T("curso","Curso que solicita",[0,143,575,547],{req:1}),
@@ -168,11 +168,19 @@ if(location.search&&D._url!==location.search){
  D._url=location.search;
  try{sessionStorage.setItem(KEY,JSON.stringify(D))}catch(e){}
 }
+const ESTADOS={AS:"Aguascalientes",BC:"Baja California",BS:"Baja California Sur",CC:"Campeche",CL:"Coahuila",CM:"Colima",CS:"Chiapas",CH:"Chihuahua",DF:"Ciudad de México",DG:"Durango",GT:"Guanajuato",GR:"Guerrero",HG:"Hidalgo",JC:"Jalisco",MC:"Estado de México",MN:"Michoacán",MS:"Morelos",NT:"Nayarit",NL:"Nuevo León",OC:"Oaxaca",PL:"Puebla",QT:"Querétaro",QR:"Quintana Roo",SP:"San Luis Potosí",SL:"Sinaloa",SR:"Sonora",TC:"Tabasco",TS:"Tamaulipas",TL:"Tlaxcala",VZ:"Veracruz",YN:"Yucatán",ZS:"Zacatecas"};
+function parseCurp(v){
+ const r=/^[A-Z]{4}(\d{2})(\d{2})(\d{2})([HMX])([A-Z]{2})[A-Z]{3}([A-Z0-9])\d$/.exec(v||"");if(!r)return null;
+ const yy=(/\d/.test(r[6])?1900:2000)+ +r[1],mm=+r[2],dd=+r[3],fe=new Date(yy,mm-1,dd);
+ if(fe.getMonth()!=mm-1||fe.getDate()!=dd||fe>new Date())return null;
+ if(!ESTADOS[r[5]]&&r[5]!="NE")return null;
+ return {fecha:yy+"-"+String(mm).padStart(2,"0")+"-"+String(dd).padStart(2,"0"),sexo:r[4]=="H"?"Hombre":r[4]=="M"?"Mujer":"",estado:ESTADOS[r[5]]||""};
+}
 const visible=f=>{if(!f.si)return true;const p=F.find(x=>x.id==f.si[0]);return visible(p)&&D[f.si[0]]==f.si[1]};
 const empty=v=>!v||(Array.isArray(v)&&!v.length);
 function save(){try{sessionStorage.setItem(KEY,JSON.stringify(D))}catch(e){}refresh()}
 function refresh(){
- F.forEach(f=>f.el.hidden=!visible(f));
+ F.forEach(f=>f.el.hidden=!visible(f)||(f.cond&&!f.cond()));
  const m=F.filter(f=>f.req&&empty(D[f.id]));
  bajar.disabled=!!m.length;
  aviso.textContent=m.length?"Falta: "+m.map(f=>f.label).join(", "):"Todo listo. Tus datos no se almacenan en este micrositio.";
@@ -193,7 +201,7 @@ for(const [titulo,campos,antes,despues] of S){
     if(f.multi){const s=new Set(D[f.id]||[]);s.has(o)?s.delete(o):s.add(o);D[f.id]=[...s]}
     else D[f.id]=D[f.id]==o?"":o;
     paint();save()};
-   paint();
+   paint();f.sync=paint;
   }else if(f.select){
    const s=el("select",{id:f.id},f.el);
    el("option",{value:"",textContent:"Selecciona…"},s);
@@ -209,6 +217,22 @@ for(const [titulo,campos,antes,despues] of S){
    c.onpointerup=c.onpointercancel=()=>{if(on){on=false;D.firma=c.toDataURL();save()}};
    el("button",{type:"button",className:"link",textContent:"Borrar firma"},f.el).onclick=limpiarFirma=()=>{g.clearRect(0,0,800,240);delete D.firma;save()};
    if(D.firma){const im=new Image;im.onload=()=>g.drawImage(im,0,0);im.src=D.firma}
+  }else if(f.fecha){
+   const row=el("div",{style:"display:grid;grid-template-columns:1fr 2fr 1.4fr;gap:8px"},f.el);
+   const d=el("input",{type:"text",inputMode:"numeric",maxLength:2,placeholder:"Día",ariaLabel:"Día"},row);
+   const m=el("select",{ariaLabel:"Mes"},row);
+   el("option",{value:"",textContent:"Mes"},m);
+   "enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre".split(",").forEach((n,k)=>el("option",{value:k+1,textContent:n},m));
+   const a=el("input",{type:"text",inputMode:"numeric",maxLength:4,placeholder:"Año",ariaLabel:"Año"},row);
+   const two=n=>String(n).padStart(2,"0");
+   f.sync=()=>{const [y,mo,da]=(D.nacimiento||"").split("-");d.value=da?+da:"";m.value=mo?+mo:"";a.value=y||""};
+   const leer=()=>{
+    d.value=d.value.replace(/\D/g,"");a.value=a.value.replace(/\D/g,"");
+    const dd=+d.value,mm=+m.value,yy=+a.value,fe=new Date(yy,mm-1,dd);
+    D.nacimiento=(a.value.length==4&&dd&&mm&&yy>1900&&fe.getMonth()==mm-1&&fe.getDate()==dd&&fe<=new Date())?yy+"-"+two(mm)+"-"+two(dd):"";
+    save()};
+   d.oninput=a.oninput=m.onchange=leer;
+   f.sync();
   }else{
    const i=el("input",{id:f.id,type:f.type||"text",value:D[f.id]||""},f.el);
    if(f.max)i.maxLength=f.max;
@@ -217,7 +241,25 @@ for(const [titulo,campos,antes,despues] of S){
    if(f.id=="lugarfecha"&&!D[f.id]){i.placeholder="Ej. Actopan, Hgo.";
     const b=el("button",{type:"button",className:"link",textContent:"Usar Actopan, Hgo. y la fecha de hoy"},f.el);
     b.onclick=()=>{i.value="Actopan, Hgo., a "+new Date().toLocaleDateString("es-MX",{day:"numeric",month:"long",year:"numeric"});i.oninput()};}
-   i.oninput=()=>{if(f.upper)i.value=i.value.toUpperCase();D[f.id]=i.value.trim();save()};
+   f.sync=()=>{i.value=D[f.id]||""};
+   if(f.curp){
+    const msg=el("div",{className:"hint"},f.el);
+    const lk=el("a",{href:"https://www.gob.mx/curp/",target:"_blank",rel:"noopener",textContent:"¿No te la sabes? Consúltala en gob.mx/curp"},msg);
+    const aviso=el("div",{className:"hint",style:"color:#b42318"},f.el);
+    f.leerCurp=()=>{
+     aviso.style.color="#b42318";aviso.textContent="";
+     const v=D.curp||"";if(v.length<18)return;
+     const r=parseCurp(v);
+     if(!r){aviso.textContent="Revisa tu CURP: no tiene el formato esperado o su fecha o clave de estado no es válida. Puedes capturar la fecha a mano.";return}
+     D.nacimiento=r.fecha;if(r.sexo)D.sexo=r.sexo;
+     if(r.estado){D.estadonac=r.estado;D.pais="México"}else{D.estadonac="";D.pais="Extranjero"}
+     ["sexo","nacimiento","estadonac","pais"].forEach(k=>F.find(x=>x.id==k).sync());
+     aviso.style.color="#067647";
+     aviso.textContent=r.estado?"Se llenaron fecha de nacimiento, sexo, país y estado. Revísalos y corrígelos si algo no coincide."
+      :"Tu CURP indica que naciste en el extranjero: escribe tu país de nacimiento (sustituye \"Extranjero\").";
+     save()};
+   }
+   i.oninput=()=>{if(f.upper)i.value=i.value.toUpperCase();D[f.id]=i.value.trim();if(f.curp)f.leerCurp();save()};
   }
   if(f.hint)el("div",{className:"hint",textContent:f.hint},f.el);
  }
